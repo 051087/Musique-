@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <title>Mon Spotify Like</title>
+  <style>
+    body {
+      margin: 0;
+      font-family: Arial, sans-serif;
+      display: flex;
+      height: 100vh;
+      background: #121212;
+      color: white;
+    }
+    .sidebar {
+      width: 200px;
+      background: #000;
+      padding: 20px;
+    }
+    .sidebar h2 { color: #1DB954; }
+    .sidebar ul { list-style: none; padding: 0; }
+    .sidebar li { padding: 10px; cursor: pointer; }
+    .sidebar li:hover { background: #1DB954; }
+    .main {
+      flex: 1;
+      padding: 20px;
+      overflow-y: auto;
+      height: 100vh;
+      box-sizing: border-box;
+      margin-bottom: 50px;
+    }
+    .hidden { display: none; }
+    .track { background: #1e1e1e; margin: 10px 0; padding: 10px; border-radius: 5px; }
+    input { padding: 10px; margin: 5px 0; width: 100%; }
+    button { padding: 10px; background: #1DB954; border: none; color: white; cursor: pointer; }
+    button:hover { background: #17a94a; }
+    .player {
+      position: fixed;
+      bottom: 0;
+      left: 200px;
+      right: 0;
+      background: #282828;
+      padding: 10px;
+      text-align: center;
+      transition: height 0.3s, padding 0.3s;
+      overflow: hidden;
+      height: 50px;
+      cursor: pointer;
+      z-index: 1000;
+    }
+    .player.expanded { height: 150px; padding: 15px; }
+    .player #audioPlayer { display: none; }
+    .player.expanded #audioPlayer { display: block; }
+  </style>
+</head>
+<body>
+  <div class="sidebar">
+    <h2>🎵 MyMusic</h2>
+    <ul>
+      <li onclick="showPage('home')">Accueil</li>
+      <li onclick="showPage('search')">Rechercher</li>
+      <li onclick="showPage('library')">Bibliothèque</li>
+      <li onclick="showPage('vip')">👑 VIP</li>
+      <li id="adminMenu" class="hidden">
+        <span onclick="showPage('adminMusic')">🎵 Musiques</span><br>
+        <span onclick="showPage('adminUsers')">👥 Utilisateurs</span>
+      </li>
+    </ul>
+  </div>
+
+  <div class="main">
+    <!-- Pages principales -->
+    <div id="home" class="page"><h1>🎶 Accueil</h1><div id="trackList"></div></div>
+    <div id="search" class="page hidden">
+      <h1>🔍 Recherche</h1>
+      <input type="text" id="searchInput" placeholder="Rechercher une chanson..." onkeyup="searchMusic()">
+      <div id="searchResults"></div>
+    </div>
+    <div id="library" class="page hidden"><h1>📚 Bibliothèque</h1><p>Voici ta musique sauvegardée.</p></div>
+    <div id="loginPage" class="page hidden">
+      <h1>🔑 Connexion</h1>
+      <input type="text" id="username" placeholder="Nom d'utilisateur">
+      <input type="password" id="password" placeholder="Mot de passe">
+      <button onclick="login()">Se connecter</button>
+    </div>
+    <div id="vip" class="page hidden">
+      <h1>👑 Espace VIP</h1>
+      <div id="vipContent">
+        <p>Deviens VIP pour accéder à des musiques exclusives.</p>
+        <button onclick="becomeVIP()">💳 Payer et devenir VIP</button>
+      </div>
+      <div id="vipTracks" class="hidden"><h3>Musiques VIP Exclusives</h3><div id="vipList"></div></div>
+    </div>
+
+    <!-- Admin Musiques -->
+    <div id="adminMusic" class="page hidden">
+      <h1>⚙️ Gestion Musiques</h1>
+      <h3>Ajouter Musique</h3>
+      <input type="text" id="newTitle" placeholder="Titre de la musique">
+      <input type="text" id="newUrl" placeholder="URL de la musique (mp3)">
+      <button onclick="addMusic()">➕ Ajouter</button>
+      <h3>Liste actuelle :</h3>
+      <div id="adminList"></div>
+    </div>
+
+    <!-- Admin Utilisateurs -->
+    <div id="adminUsers" class="page hidden">
+      <h1>👥 Gestion Utilisateurs</h1>
+      <h2>Utilisateurs en ligne</h2>
+      <div id="onlineUsers"></div>
+      <h3>Promouvoir un utilisateur en admin</h3>
+      <input type="text" id="promoteUser" placeholder="Nom d'utilisateur">
+      <button onclick="promoteAdmin()">Promouvoir</button>
+    </div>
+  </div>
+
+  <!-- Player -->
+  <div class="player" id="playerBar" onclick="togglePlayer()">
+    <div id="playerMessage">▶️ Connectez-vous pour écouter de la musique</div>
+    <div id="audioPlayer" class="hidden">
+      <p>Lecture en cours : <strong id="trackName">Aucune</strong></p>
+      <audio id="audio" controls></audio>
+    </div>
+    <button onclick="logoutButton(event)">🚪 Déconnexion</button>
+  </div>
+
+  <script>
+    let isAdmin = false;
+    let isVIP = localStorage.getItem("isVIP") === "true";
+
+    if (!localStorage.getItem("users")) {
+      const defaultUsers = [
+        { username: "Arl123", password: "ADMINARL123", isAdmin: true, online: false },
+        { username: "user1", password: "1234", isAdmin: false, online: false },
+        { username: "user2", password: "abcd", isAdmin: false, online: false }
+      ];
+      localStorage.setItem("users", JSON.stringify(defaultUsers));
+    }
+
+    function getUsers() { return JSON.parse(localStorage.getItem("users")); }
+    function saveUsers(users) { localStorage.setItem("users", JSON.stringify(users)); }
+
+    function showPage(pageId) {
+      document.querySelectorAll(".page").forEach(page => page.classList.add("hidden"));
+      document.getElementById(pageId).classList.remove("hidden");
+      if (pageId === "home") loadTracks();
+      if (pageId === "adminMusic") loadAdminTracks();
+      if (pageId === "adminUsers") showOnlineUsers();
+      if (pageId === "vip") checkVIP();
+    }
+
+    function isLoggedIn() { return localStorage.getItem("loggedIn") === "true"; }
+
+    function login() {
+      const user = document.getElementById("username").value;
+      const pass = document.getElementById("password").value;
+      let users = getUsers();
+      const currentUser = users.find(u => u.username === user && u.password === pass);
+      if (!currentUser) { alert("Identifiants incorrects !"); return; }
+
+      currentUser.online = true;
+      saveUsers(users);
+
+      isAdmin = currentUser.isAdmin;
+      if (isAdmin) document.getElementById("adminMenu").classList.remove("hidden");
+
+      localStorage.setItem("loggedIn", "true");
+      localStorage.setItem("currentUser", user);
+      alert(`Connexion réussie ! Bienvenue ${user}`);
+      updatePlayer();
+      showPage("home");
+    }
+
+    function logoutButton(e) { e.stopPropagation(); logout(); }
+
+    function logout() {
+      const currentUser = localStorage.getItem("currentUser");
+      let users = getUsers();
+      const userObj = users.find(u => u.username === currentUser);
+      if (userObj) userObj.online = false;
+      saveUsers(users);
+
+      localStorage.removeItem("loggedIn");
+      localStorage.removeItem("currentUser");
+      localStorage.removeItem("isVIP");
+      isVIP = false;
+      updatePlayer();
+      showPage("loginPage");
+      document.getElementById("adminMenu").classList.add("hidden");
+    }
+
+    function updatePlayer() {
+      if (isLoggedIn()) {
+        document.getElementById("playerMessage").classList.add("hidden");
+        document.getElementById("audioPlayer").classList.remove("hidden");
+      } else {
+        document.getElementById("playerMessage").classList.remove("hidden");
+        document.getElementById("audioPlayer").classList.add("hidden");
+      }
+    }
+
+    function getTracks() { return JSON.parse(localStorage.getItem("tracks")) || [{ title: "Démo Song", url: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3" }]; }
+    function saveTracks(tracks) { localStorage.setItem("tracks", JSON.stringify(tracks)); }
+
+    function loadTracks() {
+      const list = document.getElementById("trackList");
+      list.innerHTML = "";
+      getTracks().forEach(track => {
+        const div = document.createElement("div");
+        div.classList.add("track");
+        div.innerHTML = `<p><strong>${track.title}</strong></p>
+          <button onclick="playMusic('${track.title}','${track.url}')">▶️ Écouter</button>`;
+        list.appendChild(div);
+      });
+    }
+
+    function playMusic(title, url) {
+      if (!isLoggedIn()) { alert("Vous devez être connecté pour écouter !"); return; }
+      document.getElementById("trackName").innerText = title;
+      const audio = document.getElementById("audio");
+      audio.src = url;
+      audio.play();
+    }
+
+    function searchMusic() {
+      const query = document.getElementById("searchInput").value.toLowerCase();
+      const results = document.getElementById("searchResults");
+      results.innerHTML = "";
+      getTracks().filter(track => track.title.toLowerCase().includes(query))
+        .forEach(track => {
+          const div = document.createElement("div");
+          div.classList.add("track");
+          div.innerHTML = `<p><strong>${track.title}</strong></p>
+            <button onclick="playMusic('${track.title}','${track.url}')">▶️ Écouter</button>`;
+          results.appendChild(div);
+        });
+    }
+
+    function addMusic() {
+      if (!isAdmin) { alert("Accès réservé à l'admin !"); return; }
+      const title = document.getElementById("newTitle").value;
+      const url = document.getElementById("newUrl").value;
+      if (!title || !url) { alert("Veuillez remplir tous les champs !"); return; }
+      const tracks = getTracks();
+      tracks.push({ title, url });
+      saveTracks(tracks);
+      alert("Musique ajoutée !");
+      loadAdminTracks();
+      loadTracks();
+    }
+
+    // ✅ Nouvelle fonction suppression
+    function deleteMusic(index) {
+      if (!isAdmin) {
+        alert("Seul un admin peut supprimer une musique !");
+        return;
+      }
+      let tracks = getTracks();
+      const deleted = tracks.splice(index, 1);
+      saveTracks(tracks);
+      alert(`La musique "${deleted[0].title}" a été supprimée ✅`);
+      loadAdminTracks();
+      loadTracks();
+    }
+
+    function loadAdminTracks() {
+      const list = document.getElementById("adminList");
+      list.innerHTML = "";
+      getTracks().forEach((track, index) => {
+        const div = document.createElement("div");
+        div.classList.add("track");
+        div.innerHTML = `<p>${track.title}</p>
+                         <button onclick="deleteMusic(${index})">🗑 Supprimer</button>`;
+        list.appendChild(div);
+      });
+    }
+
+    function becomeVIP() {
+      if (!isLoggedIn()) { alert("Connectez-vous d'abord !"); return; }
+      localStorage.setItem("isVIP", "true");
+      isVIP = true;
+      alert("Félicitations 🎉 Vous êtes VIP !");
+      checkVIP();
+    }
+
+    function checkVIP() {
+      if (isVIP) {
+        document.getElementById("vipContent").classList.add("hidden");
+        document.getElementById("vipTracks").classList.remove("hidden");
+        loadVIPTracks();
+      } else {
+        document.getElementById("vipContent").classList.remove("hidden");
+        document.getElementById("vipTracks").classList.add("hidden");
+      }
+    }
+
+    function loadVIPTracks() {
+      const vipList = document.getElementById("vipList");
+      vipList.innerHTML = "";
+      const vipTracks = [
+        { title: "VIP Song 1", url: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-2.mp3" },
+        { title: "VIP Song 2", url: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-3.mp3" }
+      ];
+      vipTracks.forEach(track => {
+        const div = document.createElement("div");
+        div.classList.add("track");
+        div.innerHTML = `<p><strong>${track.title}</strong></p>
+          <button onclick="playMusic('${track.title}','${track.url}')">▶️ Écouter</button>`;
+        vipList.appendChild(div);
+      });
+    }
+
+    function showOnlineUsers() {
+      const listDiv = document.getElementById("onlineUsers");
+      listDiv.innerHTML = "";
+      const users = getUsers().filter(u => u.online);
+      users.forEach(u => {
+        const div = document.createElement("div");
+        div.textContent = `${u.username} ${u.isAdmin ? "(Admin)" : ""}`;
+        listDiv.appendChild(div);
+      });
+    }
+
+    function promoteAdmin() {
+      const username = document.getElementById("promoteUser").value;
+      if (!username) return alert("Entrez un nom d'utilisateur");
+      let users = getUsers();
+      const userObj = users.find(u => u.username === username);
+      if (!userObj) return alert("Utilisateur introuvable");
+      userObj.isAdmin = true;
+      saveUsers(users);
+      alert(`${username} est maintenant admin !`);
+      showOnlineUsers();
+    }
+
+    function togglePlayer() {
+      const player = document.getElementById("playerBar");
+      player.classList.toggle("expanded");
+    }
+
+    window.onload = function() {
+      isAdmin = getUsers().find(u => u.username === localStorage.getItem("currentUser"))?.isAdmin || false;
+      isVIP = localStorage.getItem("isVIP") === "true";
+      if (isLoggedIn()) {
+        showPage("home");
+        if (isAdmin) document.getElementById("adminMenu").classList.remove("hidden");
+      } else showPage("loginPage");
+      updatePlayer();
+      setInterval(() => { if (isAdmin) showOnlineUsers(); }, 5000);
+    };
+  </script>
+</body>
+</html>
